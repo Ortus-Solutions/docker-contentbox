@@ -1,0 +1,96 @@
+name: Tests
+
+# Builds the image from a ContentBox release, starts it with SQLite and PostgreSQL, and runs the Playwright smoke test.
+# Screenshots and videos are uploaded as artifacts.
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      contentbox_version:
+        description: "ContentBox version to test, for example 7.0.0"
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgresql]
+    env:
+      ADMIN_PASSWORD: Cb-Ci-Pass-123
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the ContentBox version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.contentbox_version }}
+        run: |
+          V="${INPUT_VERSION}"
+          if [[ -z "$V" ]]; then
+            V=$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)
+          fi
+          URL="https://downloads.ortussolutions.com/ortussolutions/contentbox/${V}/contentbox-app-${V}.zip"
+          echo "version=${V}" >> "$GITHUB_OUTPUT"
+          if curl -fsSLI "$URL" > /dev/null; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::${URL} is not published yet, the image was not built or tested"
+          fi
+
+      - name: Build the image
+        if: steps.version.outputs.available == 'true'
+        run: docker build --build-arg CONTENTBOX_VERSION=${{ steps.version.outputs.version }} -t contentbox:test .
+
+      - name: Start PostgreSQL
+        if: steps.version.outputs.available == 'true' && matrix.database == 'postgresql'
+        run: |
+          docker run -d --name db --network host -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=contentbox postgres:16
+          for i in $(seq 1 30); do docker exec db pg_isready -U postgres -d contentbox && break; sleep 2; done
+
+      - name: Start ContentBox
+        if: steps.version.outputs.available == 'true'
+        run: |
+          ARGS=(-e CONTENTBOX_ADMIN_USERNAME=admin -e CONTENTBOX_ADMIN_EMAIL=ci@example.com -e CONTENTBOX_ADMIN_PASSWORD="$ADMIN_PASSWORD")
+          if [[ "${{ matrix.database }}" == "postgresql" ]]; then
+            ARGS+=(--network host -e DB_DRIVER=postgresql -e DB_CONNECTIONSTRING=jdbc:postgresql://127.0.0.1:5432/contentbox -e DB_USER=postgres -e DB_PASSWORD=pg)
+          else
+            ARGS+=(-p 8080:8080)
+          fi
+          docker run -d --name contentbox "${ARGS[@]}" contentbox:test
+          # The first start builds the database
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ || true)
+            [[ "$code" == "200" ]] && exit 0
+            sleep 5
+          done
+          docker logs contentbox | tail -50
+          exit 1
+
+      - name: Smoke test
+        if: steps.version.outputs.available == 'true'
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          BASE=http://127.0.0.1:8080 OUT=./smoke-out CB_USER=admin CB_PASS="$ADMIN_PASSWORD" node tests/smoke.js
+
+      - name: Container log
+        if: always() && steps.version.outputs.available == 'true'
+        run: docker logs contentbox > container.log 2>&1 || true
+
+      - name: Upload screenshots, video and log
+        if: always() && steps.version.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.database }}
+          path: |
+            smoke-out
+            container.log
