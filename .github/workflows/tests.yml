@@ -17,11 +17,12 @@ concurrency:
 
 jobs:
   smoke:
-    name: Smoke (${{ matrix.database }})
+    name: Smoke (${{ matrix.variant }}, ${{ matrix.database }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        variant: [miniserver, commandbox]
         database: [sqlite, postgresql]
     env:
       ADMIN_PASSWORD: Cb-Ci-Pass-123
@@ -48,7 +49,10 @@ jobs:
 
       - name: Build the image
         if: steps.version.outputs.available == 'true'
-        run: docker build --build-arg CONTENTBOX_VERSION=${{ steps.version.outputs.version }} -t contentbox:test .
+        run: |
+          FILE=Dockerfile
+          if [[ "${{ matrix.variant }}" == "commandbox" ]]; then FILE=Dockerfile.commandbox; fi
+          docker build -f "$FILE" --build-arg CONTENTBOX_VERSION=${{ steps.version.outputs.version }} -t contentbox:test .
 
       - name: Start PostgreSQL
         if: steps.version.outputs.available == 'true' && matrix.database == 'postgresql'
@@ -90,7 +94,7 @@ jobs:
         if: always() && steps.version.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-${{ matrix.database }}
+          name: smoke-${{ matrix.variant }}-${{ matrix.database }}
           path: |
             smoke-out
             container.log

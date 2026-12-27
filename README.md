@@ -1,6 +1,6 @@
 # ContentBox Modular CMS - Container Edition
 
-ContentBox is a professional open source (Apache 2 License) **modular** content engine for websites, blogs, wikis and applications with a built in RESTful API. This image runs **ContentBox 7 on BoxLang** with the BoxLang MiniServer.
+ContentBox is a professional open source (Apache 2 License) **modular** content engine for websites, blogs, wikis and applications with a built in RESTful API. These images run **ContentBox 7 on BoxLang**, in two flavors: the BoxLang **MiniServer** (small, the default) and **CommandBox** (for teams that already run CommandBox servers).
 
 > **Tip:** ContentBox is powered by the ColdBox HMVC Framework and Hibernate ORM.
 
@@ -8,17 +8,24 @@ More about ContentBox: https://www.ortussolutions.com/products/contentbox
 
 ## What changed in ContentBox 7
 
-* **BoxLang only.** The Lucee and Adobe images are gone. The image is built from [`ortussolutions/boxlang:miniserver`](https://hub.docker.com/r/ortussolutions/boxlang), so its settings apply too (`PORT`, `MAX_MEMORY`, `DEBUG`, `BOXLANG_MODULES` ...).
+* **BoxLang only.** The Lucee and Adobe images are gone.
 * **No web installer.** Set up the first administrator with environment variables.
 * **SQLite by default**, in the `/data` volume. MySQL, PostgreSQL, SQL Server and Oracle through `DB_DRIVER` and `DB_CONNECTIONSTRING`.
 * **The database builds and updates itself** on start (`CONTENTBOX_AUTO_MIGRATE`, on by default in this image).
 * The H2 and HSQLDB express database and the `INSTALL`, `EXPRESS`, `BE` and `REMOVE_CBADMIN` variables are removed.
 
-## Tags
+## Images and tags
 
-* `:latest` - the latest stable ContentBox
-* `:{version}` - a specific ContentBox version, for example `:7.0.0`
-* `:snapshot` - the development version, built from `development`
+| | MiniServer (default) | CommandBox |
+|---|---|---|
+| Built from | [`ortussolutions/boxlang:miniserver`](https://hub.docker.com/r/ortussolutions/boxlang) | [`ortussolutions/commandbox:jdk21`](https://hub.docker.com/r/ortussolutions/commandbox) running the `boxlang` engine |
+| Latest stable | `:latest` | `:commandbox-latest` |
+| A version | `:7.0.0` | `:7.0.0-commandbox` |
+| Development | `:snapshot` | `:commandbox-snapshot` |
+| Dockerfile | `Dockerfile` | `Dockerfile.commandbox` |
+| Extra settings | `PORT`, `MAX_MEMORY`, `DEBUG`, `BOXLANG_MODULES` ... of the MiniServer image | the [CommandBox image](https://hub.docker.com/r/ortussolutions/commandbox) settings: `PORT`, `BOX_SERVER_*` overrides, `cfconfig_*` ... |
+
+Both run the same ContentBox with the same settings below. The CommandBox image pins BoxLang 1.20.1, which is the version the release is tested on, and installs its modules into the image so a start never downloads anything.
 
 ## Quick start
 
@@ -48,7 +55,7 @@ The administrator password needs 8 or more characters with a digit, an uppercase
 | `ORM_DIALECT` | from `DB_DRIVER` | The Hibernate dialect |
 | `CONTENTBOX_AUTO_MIGRATE` | `true` | Build and update the database on start |
 | `COLDBOX_REINITPASSWORD` | random | The framework reinit password. Set it to be able to reinit. |
-| `PORT`, `MAX_MEMORY`, `DEBUG` ... | `8080`, `1g` | The settings of the BoxLang base image |
+| `PORT` and the others of the base image | `8080` | See the table above |
 
 Anything starting with `CONTENTBOX_` that is not listed above overrides a ContentBox setting, see the [settings documentation](https://contentbox.ortusbooks.com).
 
@@ -74,10 +81,13 @@ See [`examples/postgresql`](examples/postgresql/docker-compose.yml) for a comple
 ## Building the image
 
 ```bash
+# MiniServer
 docker build --build-arg CONTENTBOX_VERSION=7.0.0 -t contentbox .
+# CommandBox
+docker build -f Dockerfile.commandbox --build-arg CONTENTBOX_VERSION=7.0.0 -t contentbox:commandbox .
 ```
 
-The build downloads `contentbox-app-{version}.zip` from the ContentBox release and checks its SHA-512. To build from another file, pass `--build-arg CONTENTBOX_APP_URL=https://.../contentbox-app-7.0.0.zip`. The BoxLang modules come from [`resources/modules.txt`](resources/modules.txt) and the datasource from [`resources/boxlang.json`](resources/boxlang.json), keep them the same as the ones in the ContentBox `build` folder.
+The build downloads `contentbox-app-{version}.zip` from the ContentBox release and checks its SHA-512. To build from another file, pass `--build-arg CONTENTBOX_APP_URL=https://.../contentbox-app-7.0.0.zip`. The BoxLang modules come from [`resources/modules.txt`](resources/modules.txt) and the datasource from [`resources/boxlang.json`](resources/boxlang.json), keep them the same as the ones in the ContentBox `build` folder. The CommandBox image also takes `--build-arg BOXLANG_ENGINE=boxlang@1.20.1` and its `server.json` template is [`resources/server.json`](resources/server.json).
 
 ## Testing
 

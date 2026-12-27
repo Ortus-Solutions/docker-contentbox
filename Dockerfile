@@ -1,4 +1,4 @@
-# ContentBox 7 on the BoxLang MiniServer.
+# ContentBox 7 on the BoxLang MiniServer (the :latest and :7.x tags).
 # https://hub.docker.com/r/ortussolutions/boxlang
 ARG BASE_IMAGE=ortussolutions/boxlang:miniserver
 FROM ${BASE_IMAGE}

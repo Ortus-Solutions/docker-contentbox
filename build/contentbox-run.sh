@@ -1,5 +1,6 @@
 #!/bin/bash
-# Run time: pick the database, then start the BoxLang MiniServer with the base image run script.
+# Run time, shared by both images: pick the database, then start the server with the run script of the base image
+# (the BoxLang MiniServer, or CommandBox running BoxLang).
 #
 # Settings (environment variables):
 #   DB_DRIVER                the database: sqlite (default), mysql, postgresql, mssql or oracle
@@ -10,7 +11,7 @@
 #   CONTENTBOX_ADMIN_USERNAME, CONTENTBOX_ADMIN_EMAIL, CONTENTBOX_ADMIN_PASSWORD
 #                            the first administrator, needed to set up a new database
 #   COLDBOX_REINITPASSWORD   the framework reinit password
-#   plus the settings of the base image: PORT, MAX_MEMORY, DEBUG, BOXLANG_MODULES ...
+#   plus the settings of the base image: PORT, MAX_MEMORY and DEBUG (MiniServer), BOX_SERVER_* (CommandBox) ...
 set -e
 
 cd "${APP_DIR}"

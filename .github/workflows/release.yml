@@ -16,7 +16,12 @@ on:
 
 jobs:
   publish:
+    name: Publish (${{ matrix.variant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [miniserver, commandbox]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,20 +38,34 @@ jobs:
         env:
           DOCKER_IMAGE: ortussolutions/contentbox
           INPUT_VERSION: ${{ inputs.contentbox_version }}
+          VARIANT: ${{ matrix.variant }}
         run: |
           IMAGE_VERSION=7.0.0
           if [[ $GITHUB_REF == refs/tags/* ]]; then
-            # v7.0.0 builds ContentBox 7.0.0 and the tags :7.0.0 and :latest
+            # v7.0.0 builds ContentBox 7.0.0. MiniServer: :7.0.0 and :latest. CommandBox: :7.0.0-commandbox and :commandbox-latest
             CONTENTBOX_VERSION="${GITHUB_REF#refs/tags/v}"
             IMAGE_VERSION="${CONTENTBOX_VERSION}"
-            TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION},${DOCKER_IMAGE}:latest"
+            if [[ "$VARIANT" == "commandbox" ]]; then
+              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION}-commandbox,${DOCKER_IMAGE}:commandbox-latest"
+            else
+              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION},${DOCKER_IMAGE}:latest"
+            fi
           else
             # development builds the snapshot of the ContentBox development branch
             CONTENTBOX_VERSION="${INPUT_VERSION}"
             if [[ -z "${CONTENTBOX_VERSION}" ]]; then
               CONTENTBOX_VERSION=$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)
             fi
-            TAGS="${DOCKER_IMAGE}:snapshot"
+            if [[ "$VARIANT" == "commandbox" ]]; then
+              TAGS="${DOCKER_IMAGE}:commandbox-snapshot"
+            else
+              TAGS="${DOCKER_IMAGE}:snapshot"
+            fi
+          fi
+          if [[ "$VARIANT" == "commandbox" ]]; then
+            echo "dockerfile=Dockerfile.commandbox" >> "$GITHUB_OUTPUT"
+          else
+            echo "dockerfile=Dockerfile" >> "$GITHUB_OUTPUT"
           fi
           echo "contentbox_version=${CONTENTBOX_VERSION}" >> "$GITHUB_OUTPUT"
           echo "image_version=${IMAGE_VERSION}" >> "$GITHUB_OUTPUT"
@@ -63,6 +82,7 @@ jobs:
         with:
           builder: ${{ steps.buildx.outputs.name }}
           context: .
+          file: ${{ steps.setup.outputs.dockerfile }}
           build-args: |
             CONTENTBOX_VERSION=${{ steps.setup.outputs.contentbox_version }}
             IMAGE_VERSION=${{ steps.setup.outputs.image_version }}
