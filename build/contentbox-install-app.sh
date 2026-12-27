@@ -14,18 +14,18 @@ fi
 echo ">INFO: Downloading ${CONTENTBOX_APP_URL}"
 curl -fsSL --retry 3 -o /tmp/contentbox-app.zip "${CONTENTBOX_APP_URL}"
 
-# Verify it when the release publishes a checksum next to it
-if curl -fsSL --retry 3 -o /tmp/contentbox-app.zip.sha512 "${CONTENTBOX_APP_URL}.sha512" 2>/dev/null; then
-	echo "$(tr -d '[:space:]' < /tmp/contentbox-app.zip.sha512)  /tmp/contentbox-app.zip" | sha512sum -c -
-else
-	echo ">WARN: no .sha512 published for this site zip, it was not verified"
-fi
+# The checksum is required: a release publishes a .sha512 next to every archive, and so does a CONTENTBOX_APP_URL
+curl -fsSL --retry 3 -o /tmp/contentbox-app.zip.sha512 "${CONTENTBOX_APP_URL}.sha512" \
+	|| { echo "ERROR: could not download ${CONTENTBOX_APP_URL}.sha512, refusing to install an unverified archive" >&2; exit 1; }
+echo "$(tr -d '[:space:]' < /tmp/contentbox-app.zip.sha512)  /tmp/contentbox-app.zip" | sha512sum -c -
 
 # Replace the placeholder app of the base image with ContentBox
 echo ">INFO: Installing ContentBox in ${APP_DIR}"
 rm -rf "${APP_DIR:?}"/* "${APP_DIR}"/.[!.]* 2>/dev/null || true
 unzip -q /tmp/contentbox-app.zip -d "${APP_DIR}"
 mkdir -p "${APP_DIR}/modules_app" /data
+# The default SQLite database lives here: let a non-root runtime user (the USER setting of the base images) write to it
+chmod 0777 /data
 
 # Image version file for debugging
 echo "${TAGS} - ${IMAGE_VERSION} at $(date '+%Y-%m-%d %H:%M:%S')" > "${APP_DIR}/.image-version"

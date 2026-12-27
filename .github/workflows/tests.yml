@@ -40,28 +40,22 @@ jobs:
           fi
           URL="https://downloads.ortussolutions.com/ortussolutions/contentbox/${V}/contentbox-app-${V}.zip"
           echo "version=${V}" >> "$GITHUB_OUTPUT"
-          if curl -fsSLI "$URL" > /dev/null; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::${URL} is not published yet, the image was not built or tested"
-          fi
+          # A test that cannot run is a failure, not a pass
+          curl -fsSLI "$URL" > /dev/null || { echo "::error::${URL} is not published, the image cannot be built or tested. Set contentbox_version to a published release."; exit 1; }
 
       - name: Build the image
-        if: steps.version.outputs.available == 'true'
         run: |
           FILE=Dockerfile
           if [[ "${{ matrix.variant }}" == "commandbox" ]]; then FILE=Dockerfile.commandbox; fi
           docker build -f "$FILE" --build-arg CONTENTBOX_VERSION=${{ steps.version.outputs.version }} -t contentbox:test .
 
       - name: Start PostgreSQL
-        if: steps.version.outputs.available == 'true' && matrix.database == 'postgresql'
+        if: matrix.database == 'postgresql'
         run: |
           docker run -d --name db --network host -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=contentbox postgres:16
           for i in $(seq 1 30); do docker exec db pg_isready -U postgres -d contentbox && break; sleep 2; done
 
       - name: Start ContentBox
-        if: steps.version.outputs.available == 'true'
         run: |
           ARGS=(-e CONTENTBOX_ADMIN_USERNAME=admin -e CONTENTBOX_ADMIN_EMAIL=ci@example.com -e CONTENTBOX_ADMIN_PASSWORD="$ADMIN_PASSWORD")
           if [[ "${{ matrix.database }}" == "postgresql" ]]; then
@@ -80,18 +74,17 @@ jobs:
           exit 1
 
       - name: Smoke test
-        if: steps.version.outputs.available == 'true'
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           BASE=http://127.0.0.1:8080 OUT=./smoke-out CB_USER=admin CB_PASS="$ADMIN_PASSWORD" node tests/smoke.js
 
       - name: Container log
-        if: always() && steps.version.outputs.available == 'true'
+        if: always()
         run: docker logs contentbox > container.log 2>&1 || true
 
       - name: Upload screenshots, video and log
-        if: always() && steps.version.outputs.available == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-${{ matrix.variant }}-${{ matrix.database }}

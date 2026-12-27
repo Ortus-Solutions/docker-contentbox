@@ -49,9 +49,11 @@ fi
 export CONTENTBOX_AUTO_MIGRATE="${CONTENTBOX_AUTO_MIGRATE:-true}"
 
 # A new default database needs its administrator: there is no first run page to ask for it
-if [[ "${DEFAULT_DB}" == "true" && ! -f "${DB_FILE}" && -z "${CONTENTBOX_ADMIN_PASSWORD}" ]]; then
-	echo "ERROR: first start. Set CONTENTBOX_ADMIN_USERNAME, CONTENTBOX_ADMIN_EMAIL and CONTENTBOX_ADMIN_PASSWORD to create the administrator." >&2
-	exit 1
+if [[ "${DEFAULT_DB}" == "true" && ! -f "${DB_FILE}" ]]; then
+	if [[ -z "${CONTENTBOX_ADMIN_USERNAME}" || -z "${CONTENTBOX_ADMIN_EMAIL}" || -z "${CONTENTBOX_ADMIN_PASSWORD}" ]]; then
+		echo "ERROR: first start. Set CONTENTBOX_ADMIN_USERNAME, CONTENTBOX_ADMIN_EMAIL and CONTENTBOX_ADMIN_PASSWORD, all three, to create the administrator." >&2
+		exit 1
+	fi
 fi
 
 echo ">INFO: ContentBox on ${DB_DRIVER}, auto migrate ${CONTENTBOX_AUTO_MIGRATE}"

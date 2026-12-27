@@ -3,7 +3,6 @@ name: Release
 on:
   push:
     branches:
-      - master
       - development
     tags:
       - v*
@@ -42,13 +41,18 @@ jobs:
         run: |
           IMAGE_VERSION=7.0.0
           if [[ $GITHUB_REF == refs/tags/* ]]; then
-            # v7.0.0 builds ContentBox 7.0.0. MiniServer: :7.0.0 and :latest. CommandBox: :7.0.0-commandbox and :commandbox-latest
+            # v7.0.0 builds ContentBox 7.0.0. MiniServer: :7.0.0 and :latest. CommandBox: :7.0.0-commandbox and :commandbox-latest. Stable releases are published from tags only.
             CONTENTBOX_VERSION="${GITHUB_REF#refs/tags/v}"
             IMAGE_VERSION="${CONTENTBOX_VERSION}"
+            # The version tags are always published. The moving latest tags only for a stable version, never a prerelease like 7.0.0-rc.1
+            STABLE=false
+            if [[ "${CONTENTBOX_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then STABLE=true; fi
             if [[ "$VARIANT" == "commandbox" ]]; then
-              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION}-commandbox,${DOCKER_IMAGE}:commandbox-latest"
+              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION}-commandbox"
+              if [[ "$STABLE" == "true" ]]; then TAGS="${TAGS},${DOCKER_IMAGE}:commandbox-latest"; fi
             else
-              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION},${DOCKER_IMAGE}:latest"
+              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION}"
+              if [[ "$STABLE" == "true" ]]; then TAGS="${TAGS},${DOCKER_IMAGE}:latest"; fi
             fi
           else
             # development builds the snapshot of the ContentBox development branch
