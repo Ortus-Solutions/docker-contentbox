@@ -25,6 +25,8 @@ More about ContentBox: https://www.ortussolutions.com/products/contentbox
 | Dockerfile | `Dockerfile` | `Dockerfile.commandbox` |
 | Extra settings | `PORT`, `MAX_MEMORY`, `DEBUG`, `BOXLANG_MODULES` ... of the MiniServer image | the [CommandBox image](https://hub.docker.com/r/ortussolutions/commandbox) settings: `PORT`, `BOX_SERVER_*` overrides, `cfconfig_*` ... |
 
+`:latest` and `:commandbox-latest` move only for stable releases (`x.y.z`), never for a prerelease. `:snapshot` and `:commandbox-snapshot` are built from the ContentBox `development` branch, use them to try what is coming, not in production. In production, pin a version tag such as `:7.0.0`.
+
 Both run the same ContentBox with the same settings below. The CommandBox image pins BoxLang 1.20.1, which is the version the release is tested on, and installs its modules into the image so a start never downloads anything.
 
 ## Quick start
@@ -85,9 +87,11 @@ See [`examples/postgresql`](examples/postgresql/docker-compose.yml) for a comple
 docker build --build-arg CONTENTBOX_VERSION=7.0.0 -t contentbox .
 # CommandBox
 docker build -f Dockerfile.commandbox --build-arg CONTENTBOX_VERSION=7.0.0 -t contentbox:commandbox .
+# The snapshot of the development branch
+docker build --build-arg CONTENTBOX_VERSION=7.0.0-snapshot -t contentbox:snapshot .
 ```
 
-The build downloads `contentbox-app-{version}.zip` from the ContentBox release and checks its SHA-512. To build from another file, pass `--build-arg CONTENTBOX_APP_URL=https://.../contentbox-app-7.0.0.zip`. The BoxLang modules come from [`resources/modules.txt`](resources/modules.txt) and the datasource from [`resources/boxlang.json`](resources/boxlang.json), keep them the same as the ones in the ContentBox `build` folder. The CommandBox image also takes `--build-arg BOXLANG_ENGINE=boxlang@1.20.1` and its `server.json` template is [`resources/server.json`](resources/server.json).
+The build downloads `contentbox-app-{version}.zip` from `https://downloads.ortussolutions.com/ortussolutions/contentbox/{version}/` and checks its `.sha512`. A snapshot lives in its own `{version}-snapshot` folder, so a release is never overwritten. To build from another file, pass `--build-arg CONTENTBOX_APP_URL=https://.../contentbox-app-7.0.0.zip`, with its `.sha512` next to it. The moving names `contentbox-app-latest.zip` and `contentbox-app-snapshot.zip` at the root of that folder work too, but they change with every release, so pin a version for repeatable builds. The BoxLang modules come from [`resources/modules.txt`](resources/modules.txt) and the datasource from [`resources/boxlang.json`](resources/boxlang.json), keep them the same as the ones in the ContentBox `build` folder. The CommandBox image also takes `--build-arg BOXLANG_ENGINE=boxlang@1.20.1` and its `server.json` template is [`resources/server.json`](resources/server.json).
 
 ## Testing
 
