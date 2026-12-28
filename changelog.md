@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Snapshot images build from `contentbox/<version>-snapshot/`, and the readme explains the latest, snapshot and pinned version names
 * A CommandBox flavor (`Dockerfile.commandbox`): `ortussolutions/commandbox:jdk21` running BoxLang 1.20.1, tags `:{version}-commandbox`, `:commandbox-latest` and `:commandbox-snapshot`
 * `CONTENTBOX_ADMIN_USERNAME`, `CONTENTBOX_ADMIN_EMAIL` and `CONTENTBOX_ADMIN_PASSWORD` set up the first administrator
 * `DB_DRIVER` (`sqlite`, `mysql`, `postgresql`, `mssql`, `oracle`) and `ORM_DIALECT` derived from it
