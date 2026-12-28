@@ -1,92 +1,60 @@
 #!/bin/bash
-set -ex
+# Run time, shared by both images: pick the database, then start the server with the run script of the base image
+# (the BoxLang MiniServer, or CommandBox running BoxLang).
+#
+# Settings (environment variables):
+#   DB_DRIVER                the database: sqlite (default), mysql, postgresql, mssql or oracle
+#   DB_CONNECTIONSTRING      the JDBC url. Not set with sqlite: the database is /data/contentbox.sqlite
+#   DB_USER, DB_PASSWORD     the credentials, not used by sqlite
+#   ORM_DIALECT              the Hibernate dialect, derived from DB_DRIVER when it is not set
+#   CONTENTBOX_AUTO_MIGRATE  true (default) builds and updates the database on start
+#   CONTENTBOX_ADMIN_USERNAME, CONTENTBOX_ADMIN_EMAIL, CONTENTBOX_ADMIN_PASSWORD
+#                            the first administrator, needed to set up a new database
+#   COLDBOX_REINITPASSWORD   the framework reinit password
+#   plus the settings of the base image: PORT, MAX_MEMORY and DEBUG (MiniServer), BOX_SERVER_* (CommandBox) ...
+set -e
 
-# Move into CommandBox image work dir
-cd ${APP_DIR}
+cd "${APP_DIR}"
 
-#######################################################################################
-# ContentBox BE Edition
-# This has to be here, since our original image is baked with the latest stable
-#######################################################################################
-if [[ $BE ]] && [[ $BE = true ]]; then
-	echo ">INFO: Bleeding Edge installation specified. Overwriting install"
-	box install contentbox-installer@be --production --force
-fi;
+export DB_DRIVER="${DB_DRIVER:-sqlite}"
+DEFAULT_DB=false
 
-#######################################################################################
-# Express Edition
-#######################################################################################
-if [[ $EXPRESS ]] && [[ $EXPRESS == true ]]; then
+case "${DB_DRIVER,,}" in
+	sqlite)
+		if [[ -z "${DB_CONNECTIONSTRING}" ]]; then
+			DEFAULT_DB=true
+			mkdir -p /data
+			DB_FILE=/data/contentbox.sqlite
+			export DB_CONNECTIONSTRING="jdbc:sqlite:${DB_FILE}"
+		fi
+		: "${ORM_DIALECT:=org.hibernate.community.dialect.SQLiteDialect}"
+		;;
+	mysql)      : "${ORM_DIALECT:=org.hibernate.dialect.MySQLDialect}" ;;
+	postgresql) : "${ORM_DIALECT:=org.hibernate.dialect.PostgreSQLDialect}" ;;
+	mssql)      : "${ORM_DIALECT:=org.hibernate.dialect.SQLServerDialect}" ;;
+	oracle)     : "${ORM_DIALECT:=org.hibernate.dialect.OracleDialect}" ;;
+	*)
+		echo "ERROR: DB_DRIVER must be sqlite, mysql, postgresql, mssql or oracle, not '${DB_DRIVER}'" >&2
+		exit 1
+		;;
+esac
+export ORM_DIALECT
 
-	echo ">INFO: Express installation specified.  Configuring H2 Database."
+if [[ "${DB_DRIVER,,}" != "sqlite" && -z "${DB_CONNECTIONSTRING}" ]]; then
+	echo "ERROR: set DB_CONNECTIONSTRING, for example jdbc:postgresql://db:5432/contentbox" >&2
+	exit 1
+fi
 
-	if [[ ! $H2_DIR ]]; then
-		export H2_DIR=/data/contentbox/db
-		# H2 Database Directory
-		mkdir -p ${H2_DIR}
+# Build and update the database on start
+export CONTENTBOX_AUTO_MIGRATE="${CONTENTBOX_AUTO_MIGRATE:-true}"
+
+# A new default database needs its administrator: there is no first run page to ask for it
+if [[ "${DEFAULT_DB}" == "true" && ! -f "${DB_FILE}" ]]; then
+	if [[ -z "${CONTENTBOX_ADMIN_USERNAME}" || -z "${CONTENTBOX_ADMIN_EMAIL}" || -z "${CONTENTBOX_ADMIN_PASSWORD}" ]]; then
+		echo "ERROR: first start. Set CONTENTBOX_ADMIN_USERNAME, CONTENTBOX_ADMIN_EMAIL and CONTENTBOX_ADMIN_PASSWORD, all three, to create the administrator." >&2
+		exit 1
 	fi
-
-	echo ">INFO: H2 Database set to ${H2_DIR}/contentbox"
-
-	touch /app/.env
-	printf "DB_CONNECTIONSTRING=jdbc:hsqldb:file:$H2_DIR/contentbox;sql.ignore_case=true\n" >> /app/.env
-	printf "DB_BUNDLEVERSION=2.7.2.jdk11\n" >> /app/.env
-	printf "DB_BUNDLENAME=org.lucee.hsqldb\n" >> /app/.env
-	printf "DB_CLASS=org.hsqldb.jdbc.JDBCDriver\n" >> /app/.env
-	printf "DB_DATABASE=contentbox\n" >> /app/.env
-	printf "DB_USER=SA\n" >> /app/.env
-	printf "DB_PASSWORD=\n" >> /app/.env
-	printf "DB_GRAMMAR=MySQLGrammar@qb\n" >> /app/.env
-
-
-	#check for a lock file and remove it so we can start up
-	if [[ -f ${H2_DIR}/contentbox.lck ]]; then
-		rm -f ${H2_DIR}/contentbox.lck
-	fi
-
 fi
 
-#######################################################################################
-# Enabling Rewrites
-#######################################################################################
-if [[ ! -f ${APP_DIR}/server.json ]]; then
-	echo ">INFO: Enabling rewrites..."
-	box server set web.rewrites.enable=true
-fi
-
-#######################################################################################
-# INSTALLER
-# If our installer flag has not been passed, then remove that module
-#######################################################################################
-if [[ ! $INSTALL ]] || [[ $INSTALL == false ]]; then
-	echo ">INFO: Removing installer..."
-	rm -rf ${APP_DIR}/modules/contentbox-installer
-fi
-
-#######################################################################################
-# REMOVE_CBADMIN
-# If true, then remove the contentbox admin
-#######################################################################################
-if [[ $REMOVE_CBADMIN ]] && [[ $REMOVE_CBADMIN == true ]]; then
-	echo ">INFO: Removing admin module..."
-	rm -rf ${APP_DIR}/modules/contentbox/modules/contentbox-admin
-fi
-
-
-#######################################################################################
-# Media Directory
-# Check for path environment variables and then apply convention routes to them if not specified
-#######################################################################################
-if [[ ! $contentbox_default_cb_media_directoryRoot ]]; then
-	export contentbox_default_cb_media_directoryRoot=/app/modules_app/contentbox-custom/_content
-fi
-# Create media directory, just in case.
-mkdir -p $contentbox_default_cb_media_directoryRoot
-echo ">INFO: Contentbox media root set as ${contentbox_default_cb_media_directoryRoot}"
-echo "==> ContentBox Environment Finalized"
-
-#######################################################################################
-# CONTENTBOX_MIGRATE AND RUN - Fail if migrations do not execute
-#######################################################################################
-echo ">INFO: Running any outstanding ContentBox migrations..."
-cd $APP_DIR && box migrate install manager=contentbox && box migrate up manager=contentbox && ${BUILD_DIR}/run.sh
+echo ">INFO: ContentBox on ${DB_DRIVER}, auto migrate ${CONTENTBOX_AUTO_MIGRATE}"
+exec "${BUILD_DIR}/run.sh"

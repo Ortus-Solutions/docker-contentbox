@@ -1,6 +1,0 @@
-{
-    "JVM":{
-        "heapSize":"1024",
-        "args":"-Dfile.encoding=UTF8 -Dcom.sun.net.ssl.enableECC=false -Dlucee-extensions=D062D72F-F8A2-46F0-8CBC91325B2F067B,6DD4728A-AB0C-4F67-9DCE1A91A8ACD114"
-    }
-}

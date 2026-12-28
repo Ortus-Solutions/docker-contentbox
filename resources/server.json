@@ -1,0 +1,16 @@
+{
+	"name": "contentbox",
+	"openBrowser": false,
+	"web": {
+		"directoryBrowsing": false,
+		"rewrites": {
+			"enable": true
+		}
+	},
+	"app": {
+		"cfengine": "@BOXLANG_ENGINE@"
+	},
+	"scripts": {
+		"onServerInitialInstall": "install @BX_MODULES@ --noSave"
+	}
+}

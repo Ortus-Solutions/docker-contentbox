@@ -3,104 +3,94 @@ name: Release
 on:
   push:
     branches:
-      - master
       - development
     tags:
       - v*
+  workflow_dispatch:
+    inputs:
+      contentbox_version:
+        description: "ContentBox version to build, for example 7.0.0. Empty: from the tag or the development box.json"
+        required: false
+        default: ""
 
 jobs:
   publish:
+    name: Publish (${{ matrix.variant }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - BASE_IMAGE: ortussolutions/commandbox
-            BUILD_IMAGE_TAG: latest
-            CFENGINE: lucee@5.4.4+38
-          - BASE_IMAGE: ortussolutions/commandbox
-            BUILD_IMAGE_TAG: lucee5
-            CFENGINE: lucee@5.4.4+38
-          - BASE_IMAGE: ortussolutions/commandbox:adobe2018
-            BUILD_IMAGE_TAG: adobe2018
-            CFENGINE: adobe@2018
-          - BASE_IMAGE: ortussolutions/commandbox:adobe2021
-            BUILD_IMAGE_TAG: adobe2021
-            CFENGINE: adobe@2021
-          - BASE_IMAGE: ortussolutions/commandbox:adobe2023
-            BUILD_IMAGE_TAG: adobe2023
-            CFENGINE: adobe@2023
-          # Alpine builds
-          # Note: No JDK builders currently support alpine with ARM
-          - BASE_IMAGE: ortussolutions/commandbox:alpine
-            BUILD_IMAGE_TAG: alpine
-            CFENGINE: lucee@5.4.4+38
+        variant: [miniserver, commandbox]
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@master
-        with:
-          platforms: all
+        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         id: buildx
-        uses: docker/setup-buildx-action@master
+        uses: docker/setup-buildx-action@v3
 
-      - name: Setup Builds
+      - name: Setup Build
         id: setup
         env:
-          DOCKER_IMAGE : ortussolutions/contentbox
-          BUILD_IMAGE_TAG: ${{ matrix.BUILD_IMAGE_TAG }}
-          IMAGE_VERSION: 6.0.1
+          DOCKER_IMAGE: ortussolutions/contentbox
+          INPUT_VERSION: ${{ inputs.contentbox_version }}
+          VARIANT: ${{ matrix.variant }}
         run: |
-          # Tag Builds
+          IMAGE_VERSION=7.0.0
           if [[ $GITHUB_REF == refs/tags/* ]]; then
-
-            if [[ $BUILD_IMAGE_TAG == latest ]]; then
-              BUILD_IMAGE_TAG="${GITHUB_REF#refs/tags/v}"
+            # v7.0.0 builds ContentBox 7.0.0. MiniServer: :7.0.0 and :latest. CommandBox: :7.0.0-commandbox and :commandbox-latest. Stable releases are published from tags only.
+            CONTENTBOX_VERSION="${GITHUB_REF#refs/tags/v}"
+            IMAGE_VERSION="${CONTENTBOX_VERSION}"
+            # The version tags are always published. The moving latest tags only for a stable version, never a prerelease like 7.0.0-rc.1
+            STABLE=false
+            if [[ "${CONTENTBOX_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then STABLE=true; fi
+            if [[ "$VARIANT" == "commandbox" ]]; then
+              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION}-commandbox"
+              if [[ "$STABLE" == "true" ]]; then TAGS="${TAGS},${DOCKER_IMAGE}:commandbox-latest"; fi
             else
-              BUILD_IMAGE_TAG="${BUILD_IMAGE_TAG}-${GITHUB_REF#refs/tags/v}"
+              TAGS="${DOCKER_IMAGE}:${CONTENTBOX_VERSION}"
+              if [[ "$STABLE" == "true" ]]; then TAGS="${TAGS},${DOCKER_IMAGE}:latest"; fi
             fi
-
-          elif [[ $GITHUB_REF == 'refs/heads/development' ]]; then
-
-            # Snapshot builds
-            BUILD_IMAGE_TAG="${BUILD_IMAGE_TAG}-snapshot"
-
-          fi
-
-          TAGS="${DOCKER_IMAGE}:${BUILD_IMAGE_TAG}"
-
-          if [[ ${BUILD_IMAGE_TAG} == *"alpine"* ]]; then
-            ARCH_PLATFORMS=linux/amd64
           else
-            ARCH_PLATFORMS=linux/amd64,linux/arm64/v8
+            # development builds the snapshot of the ContentBox development branch
+            CONTENTBOX_VERSION="${INPUT_VERSION}"
+            if [[ -z "${CONTENTBOX_VERSION}" ]]; then
+              CONTENTBOX_VERSION="$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)-snapshot"
+            fi
+            if [[ "$VARIANT" == "commandbox" ]]; then
+              TAGS="${DOCKER_IMAGE}:commandbox-snapshot"
+            else
+              TAGS="${DOCKER_IMAGE}:snapshot"
+            fi
           fi
-
-
-          # Set output parameters.
-          echo ::set-output name=arch_platforms::${ARCH_PLATFORMS}
-          echo ::set-output name=image_version::${IMAGE_VERSION}
-          echo ::set-output name=tags::${TAGS}
+          if [[ "$VARIANT" == "commandbox" ]]; then
+            echo "dockerfile=Dockerfile.commandbox" >> "$GITHUB_OUTPUT"
+          else
+            echo "dockerfile=Dockerfile" >> "$GITHUB_OUTPUT"
+          fi
+          echo "contentbox_version=${CONTENTBOX_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "image_version=${IMAGE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
 
       - name: DockerHub Login
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v1
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Build Final
-        uses: docker/build-push-action@v2
-        env:
-          DOCKER_BUILDKIT: 1
+      - name: Build and Push
+        uses: docker/build-push-action@v6
         with:
           builder: ${{ steps.buildx.outputs.name }}
           context: .
-          file: ${{ matrix.BUILD_IMAGE_DOCKERFILE }}
-          build-args: IMAGE_VERSION=${{ steps.setup.outputs.image_version }},TAGS=${{ steps.setup.outputs.tags }}
-          platforms: ${{ steps.setup.outputs.arch_platforms }}
+          file: ${{ steps.setup.outputs.dockerfile }}
+          build-args: |
+            CONTENTBOX_VERSION=${{ steps.setup.outputs.contentbox_version }}
+            IMAGE_VERSION=${{ steps.setup.outputs.image_version }}
+            TAGS=${{ steps.setup.outputs.tags }}
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.setup.outputs.tags }}
-

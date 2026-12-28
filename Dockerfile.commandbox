@@ -1,0 +1,52 @@
+# ContentBox 7 on CommandBox running BoxLang (the :commandbox tags).
+# https://hub.docker.com/r/ortussolutions/commandbox
+ARG BASE_IMAGE=ortussolutions/commandbox:jdk21
+FROM ${BASE_IMAGE}
+
+LABEL maintainer="Luis Majano <lmajano@ortussolutions.com>"
+LABEL repository="https://github.com/Ortus-Solutions/docker-contentbox"
+
+# Build arguments
+#   CONTENTBOX_VERSION   the ContentBox release to install, for example 7.0.0 or 7.0.0-snapshot
+#   CONTENTBOX_APP_URL   optional: a full url of a contentbox-app zip, used in place of the release download
+#   BOXLANG_ENGINE       the CommandBox engine id of BoxLang, an exact version, so a start never asks ForgeBox for the latest one
+#   IMAGE_VERSION, TAGS  are written to /app/.image-version for debugging
+ARG CONTENTBOX_VERSION=
+ARG CONTENTBOX_APP_URL=
+ARG BOXLANG_ENGINE=boxlang@1.20.1
+ARG IMAGE_VERSION=7.0.0
+ARG TAGS=ortussolutions/contentbox:test-commandbox
+
+LABEL version="${IMAGE_VERSION}"
+
+# ContentBox needs a bit more heap than the default
+ENV BOX_SERVER_JVM_HEAPSIZE=1024
+
+COPY resources/ ${BUILD_DIR}/contentbox/resources/
+COPY build/*.sh ${BUILD_DIR}/contentbox/
+RUN chmod +x ${BUILD_DIR}/contentbox/*.sh \
+	&& ${BUILD_DIR}/contentbox/contentbox-install-app.sh
+
+# The server.json that starts BoxLang with the ContentBox modules, and the datasource configuration
+RUN MODULES=$(grep -v -E '^(#|$)' ${BUILD_DIR}/contentbox/resources/modules.txt | paste -sd, -) \
+	&& sed -e "s#@BX_MODULES@#${MODULES}#" -e "s#@BOXLANG_ENGINE@#${BOXLANG_ENGINE}#" \
+		${BUILD_DIR}/contentbox/resources/server.json > ${APP_DIR}/server.json
+
+# Warm up: download the BoxLang engine and install its modules into the image now, not on the first start
+RUN ${BUILD_DIR}/util/warmup-server.sh
+
+# The datasource configuration. BoxLang on CommandBox keeps its home in the server home directory.
+# Fail the build when the engine or a module did not install: the warm up does not stop on its own errors.
+RUN BX_HOME=${BOX_SERVER_APP_SERVERHOMEDIRECTORY:-${LIB_DIR}/serverHome}/WEB-INF/boxlang \
+	&& mkdir -p ${BX_HOME}/config \
+	&& cp ${BUILD_DIR}/contentbox/resources/boxlang.json ${BX_HOME}/config/boxlang.json \
+	&& for m in $(grep -v -E '^(#|$)' ${BUILD_DIR}/contentbox/resources/modules.txt | cut -d@ -f1); do \
+		[ -d ${BX_HOME}/modules/${m} ] || { echo "ERROR: the BoxLang module ${m} was not installed" >&2; exit 1; }; \
+	done
+
+VOLUME [ "/app/modules_app/contentbox-custom", "/data" ]
+
+# The first start builds the database and takes about a minute
+HEALTHCHECK --interval=30s --timeout=30s --retries=3 --start-period=180s CMD curl --fail --silent --output /dev/null ${HEALTHCHECK_URI} || exit 1
+
+CMD ["/bin/sh", "-c", "${BUILD_DIR}/contentbox/contentbox-run.sh"]

@@ -4,6 +4,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ----
+## [7.0.0] - Unreleased
+
+### Changed
+
+* **BoxLang only.** The default image is built from `ortussolutions/boxlang:miniserver` and runs the BoxLang MiniServer. The CommandBox base image, Lucee, Adobe and the alpine, lucee5, adobe2018, adobe2021 and adobe2023 tags are removed
+* ContentBox is installed from the `contentbox-app` zip of the release, checked against its SHA-512, instead of `box install contentbox-installer`
+* SQLite is the default database, in `/data`. It replaces the H2 and HSQLDB express database
+* The database builds and updates itself on start (`CONTENTBOX_AUTO_MIGRATE`, on by default)
+* The health check is `/` instead of `/index.cfm`
+
+### Added
+
+* A CommandBox flavor (`Dockerfile.commandbox`): `ortussolutions/commandbox:jdk21` running BoxLang 1.20.1, tags `:{version}-commandbox`, `:commandbox-latest` and `:commandbox-snapshot`
+* `CONTENTBOX_ADMIN_USERNAME`, `CONTENTBOX_ADMIN_EMAIL` and `CONTENTBOX_ADMIN_PASSWORD` set up the first administrator
+* `DB_DRIVER` (`sqlite`, `mysql`, `postgresql`, `mssql`, `oracle`) and `ORM_DIALECT` derived from it
+* `tests/smoke.js` Playwright test with screenshots and video, and a test workflow
+* A PostgreSQL compose example
+
+### Removed
+
+* The web installer and the `INSTALL`, `EXPRESS`, `BE`, `REMOVE_CBADMIN`, `H2_DIR`, `CFCONFIG_*`, `FWREINIT_PW`, `SESSION_STORAGE`, `DISTRIBUTED_CACHE` and `DB_CLASS` variables
+* The `examples/distributed` and `examples/multistage` Lucee examples
+
 ## [6.0.1] - Unreleased
 
 ## [5.6.1] - Unreleased

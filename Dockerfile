@@ -1,40 +1,41 @@
-# Seed it on a specific CommandBox Image Version
-# https://hub.docker.com/r/ortussolutions/commandbox/tags
-ARG BASE_IMAGE=ortussolutions/commandbox
+# ContentBox 7 on the BoxLang MiniServer (the :latest and :7.x tags).
+# https://hub.docker.com/r/ortussolutions/boxlang
+ARG BASE_IMAGE=ortussolutions/boxlang:miniserver
 FROM ${BASE_IMAGE}
 
-# Labels
-LABEL version="@version@"
-LABEL maintainer "Jon Clausen <jclausen@ortussolutions.com>"
-LABEL maintainer "Luis Majano <lmajano@ortussolutions.com>"
-LABEL repository "https://github.com/Ortus-Solutions/docker-contentbox"
+LABEL maintainer="Luis Majano <lmajano@ortussolutions.com>"
+LABEL repository="https://github.com/Ortus-Solutions/docker-contentbox"
 
-# Incoming Secrets/Vars From Build Process
-ARG IMAGE_VERSION=6.0.1
+# Build arguments
+#   CONTENTBOX_VERSION   the ContentBox release to install, for example 7.0.0 or 7.0.0-snapshot
+#   CONTENTBOX_APP_URL  optional: a full url of a contentbox-app zip, used in place of the release download
+#   IMAGE_VERSION, TAGS  are written to /app/.image-version for debugging
+ARG CONTENTBOX_VERSION=
+ARG CONTENTBOX_APP_URL=
+ARG IMAGE_VERSION=7.0.0
 ARG TAGS=ortussolutions/contentbox:test
-ARG CFENGINE=lucee@5.4.4+38
 
-# Copy over our app resources which brings lots of goodness like session distribution,
-# db env vars, caching, etc.
-COPY ./resources/app/ ${BUILD_DIR}/contentbox-app
+LABEL version="${IMAGE_VERSION}"
 
-# Copy over ContentBox build scripts
-COPY ./build/*.sh ${BUILD_DIR}/contentbox/
+# Where BoxLang keeps its modules and configuration, the same for the build and for the running container
+ENV BOXLANG_HOME=/usr/local/boxlang-home
 
-# Make them executable just in case.
-RUN chmod +x ${BUILD_DIR}/contentbox/*.sh
+# ContentBox needs a few more resources than the base image default, and the rewrite file of a ColdBox app
+ENV MIN_MEMORY=512m
+ENV MAX_MEMORY=1g
+ENV REWRITES=true
+ENV REWRITE_FILE=index.cfm
 
-# Install ContentBox and Dependencies
-RUN ${BUILD_DIR}/contentbox/contentbox-setup.sh
+COPY resources/ ${BUILD_DIR}/contentbox/resources/
+COPY build/*.sh ${BUILD_DIR}/contentbox/
+RUN chmod +x ${BUILD_DIR}/contentbox/*.sh \
+	&& ${BUILD_DIR}/contentbox/contentbox-setup.sh
 
-# ContentBox Run
-CMD ${BUILD_DIR}/contentbox/contentbox-run.sh
+# The ContentBox custom content (themes, widgets, modules, media) and the default SQLite database
+VOLUME [ "/app/modules_app/contentbox-custom", "/data" ]
 
-# WARM UP THE SERVER
-RUN ${BUILD_DIR}/util/warmup-server.sh
+# The first start builds the database and takes about a minute
+ENV HEALTHCHECK_URI="http://127.0.0.1:${PORT}/"
+HEALTHCHECK --interval=30s --timeout=30s --retries=3 --start-period=180s CMD curl --fail --silent --output /dev/null ${HEALTHCHECK_URI} || exit 1
 
-# Healthcheck environment variables
-ENV HEALTHCHECK_URI "http://127.0.0.1:${PORT}/index.cfm"
-
-# Our healthcheck interval doesn't allow dynamic intervals - Default is 20s intervals with 15 retries
-HEALTHCHECK --interval=30s --timeout=30s --retries=2 --start-period=60s CMD curl --fail ${HEALTHCHECK_URI} || exit 1
+CMD ["/bin/sh", "-c", "${BUILD_DIR}/contentbox/contentbox-run.sh"]

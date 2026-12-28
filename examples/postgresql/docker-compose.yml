@@ -1,0 +1,38 @@
+# ContentBox with PostgreSQL.
+# Start it with: docker compose up -d
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: contentbox
+      POSTGRES_USER: contentbox
+      POSTGRES_PASSWORD: contentbox
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U contentbox -d contentbox"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  contentbox:
+    image: ortussolutions/contentbox
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      CONTENTBOX_ADMIN_USERNAME: admin
+      CONTENTBOX_ADMIN_EMAIL: admin@example.com
+      CONTENTBOX_ADMIN_PASSWORD: Change-Me-123
+      DB_DRIVER: postgresql
+      DB_CONNECTIONSTRING: jdbc:postgresql://db:5432/contentbox
+      DB_USER: contentbox
+      DB_PASSWORD: contentbox
+    ports:
+      - "8080:8080"
+    volumes:
+      - contentbox-custom:/app/modules_app/contentbox-custom
+
+volumes:
+  db-data:
+  contentbox-custom:
