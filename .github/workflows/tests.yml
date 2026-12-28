@@ -36,12 +36,13 @@ jobs:
         run: |
           V="${INPUT_VERSION}"
           if [[ -z "$V" ]]; then
-            V=$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)
+            # no input: test the development snapshot, published in contentbox/<version>-snapshot/
+            V="$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)-snapshot"
           fi
           URL="https://downloads.ortussolutions.com/ortussolutions/contentbox/${V}/contentbox-app-${V}.zip"
           echo "version=${V}" >> "$GITHUB_OUTPUT"
           # A test that cannot run is a failure, not a pass
-          curl -fsSLI "$URL" > /dev/null || { echo "::error::${URL} is not published, the image cannot be built or tested. Set contentbox_version to a published release."; exit 1; }
+          curl -fsSLI "$URL" > /dev/null || { echo "::error::${URL} is not published, the image cannot be built or tested. Set contentbox_version to a published version, for example 7.0.0 or 7.0.0-snapshot."; exit 1; }
 
       - name: Build the image
         run: |

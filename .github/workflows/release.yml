@@ -58,7 +58,7 @@ jobs:
             # development builds the snapshot of the ContentBox development branch
             CONTENTBOX_VERSION="${INPUT_VERSION}"
             if [[ -z "${CONTENTBOX_VERSION}" ]]; then
-              CONTENTBOX_VERSION=$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)
+              CONTENTBOX_VERSION="$(curl -fsSL https://raw.githubusercontent.com/Ortus-Solutions/ContentBox/development/box.json | jq -r .version)-snapshot"
             fi
             if [[ "$VARIANT" == "commandbox" ]]; then
               TAGS="${DOCKER_IMAGE}:commandbox-snapshot"
