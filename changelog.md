@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **BoxLang only.** The default image is built from `ortussolutions/boxlang:miniserver` and runs the BoxLang MiniServer. The CommandBox base image, Lucee, Adobe and the alpine, lucee5, adobe2018, adobe2021 and adobe2023 tags are removed
 * ContentBox is installed from the `contentbox-app` zip of the release, checked against its SHA-512, instead of `box install contentbox-installer`
+* The image installs the `bx-image` module, which the media manager image editor needs
 * SQLite is the default database, in `/data`. It replaces the H2 and HSQLDB express database
 * The database builds and updates itself on start (`CONTENTBOX_AUTO_MIGRATE`, on by default)
 * The health check is `/` instead of `/index.cfm`

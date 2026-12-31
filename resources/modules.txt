@@ -11,3 +11,4 @@ bx-mysql@1.2.0
 bx-postgresql@1.2.0
 bx-mssql@1.6.0
 bx-oracle@1.10.0
+bx-image@1.18.0
